@@ -305,6 +305,12 @@ windows_fnm_out="$(upgrade_fnm_if_present)"
 assert_eq "windows fnm upgrade uses winget only" "PKG_UPGRADE::::Schniz.fnm
 FNM:self-update" "${windows_fnm_out}"
 unset -f fnm pkg_upgrade
+if grep -q -- '--skip-shell' "${DEPS_DIR}/install_prereqs.sh"; then
+    log_success "PASS: official fnm installer skips shell rc edits"
+else
+    log_error "FAIL: official fnm installer must pass --skip-shell"
+    failures=$((failures + 1))
+fi
 
 log_info "=== fnm binary under ~/.local/share/fnm is visible in the current shell ==="
 fnm_offpath_out="$(

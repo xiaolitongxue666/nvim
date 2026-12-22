@@ -132,7 +132,8 @@ _install_fnm_curl() {
         log_warning "curl not found; cannot install fnm via official script"
         return 1
     fi
-    curl -fsSL https://fnm.vercel.app/install | bash || return 1
+    # --skip-shell：不改 Phase1 管理的 ~/.zshrc / ~/.bashrc
+    curl -fsSL https://fnm.vercel.app/install | bash -s -- --skip-shell || return 1
     _ensure_path_fnm
 }
 
