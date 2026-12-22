@@ -512,13 +512,21 @@ install_treesitter_parsers() {
     # fi
 }
 
-# 若根目录无 PROJECT_MEMORY.md，则从 docs/PROJECT_MEMORY_LOG.md 生成初始版本
+# 若决策记忆与根指针都不存在，则从 docs/PROJECT_MEMORY_LOG.md 生成 decisions.md
 ensure_project_memory_file() {
     local target_dir="$1"
-    local memory_file="${target_dir}/PROJECT_MEMORY.md"
+    local decisions_file="${target_dir}/.agent/memory/decisions.md"
+    local pointer_file="${target_dir}/PROJECT_MEMORY.md"
     local log_file="${target_dir}/docs/PROJECT_MEMORY_LOG.md"
 
-    if [[ -f "${memory_file}" ]]; then
+    if [[ -f "${decisions_file}" ]]; then
+        return 0
+    fi
+
+    if [[ -f "${pointer_file}" ]] && grep -q '^[0-9][0-9]*)' "${pointer_file}"; then
+        mkdir -p "${target_dir}/.agent/memory"
+        cp "${pointer_file}" "${decisions_file}"
+        log_info "Migrated ${pointer_file} to ${decisions_file}"
         return 0
     fi
 
@@ -526,95 +534,102 @@ ensure_project_memory_file() {
         return 1
     fi
 
+    mkdir -p "${target_dir}/.agent/memory"
     {
-        echo "# Project Memory"
+        echo "# Project Memory (Compact)"
         echo ""
-        echo "> 权威项目记忆文件。\`install.sh\` 结束时会把本文件同步到 \`CLAUDE.md\`、\`AGENTS.md\`、\`.cursor/rules/project-memory.mdc\`。"
-        echo "> 按日期追加的变更日志见 [docs/PROJECT_MEMORY_LOG.md](docs/PROJECT_MEMORY_LOG.md)。"
+        echo "> 权威项目记忆文件。按日期追加的变更日志见 [docs/PROJECT_MEMORY_LOG.md](docs/PROJECT_MEMORY_LOG.md)。"
         echo ""
         sed '1,2d' "${log_file}"
-    } > "${memory_file}"
-    log_info "Created ${memory_file} from docs/PROJECT_MEMORY_LOG.md"
+    } > "${decisions_file}"
+    log_info "Created ${decisions_file} from docs/PROJECT_MEMORY_LOG.md"
     return 0
 }
 
-# 将 PROJECT_MEMORY.md 同步到单个目录下的 agent 配置入口
+# 刷新单个目录下的短入口与决策记忆指针
 sync_project_memory_to_dir() {
     local target_dir="$1"
-    local source_file="$2"
 
-    [[ -f "${source_file}" ]] || return 1
     [[ -d "${target_dir}" ]] || return 1
 
-    local synced_at
-    synced_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date +"%Y-%m-%dT%H:%M:%S")"
-
     {
-        echo "# Neovim Config — Claude Project Context"
+        echo "# Neovim Config"
         echo ""
-        echo "> Auto-synced from PROJECT_MEMORY.md by install.sh at ${synced_at}. Edit PROJECT_MEMORY.md instead."
+        echo "基于 Lua 的 Neovim 配置。独立 Git 仓库，支持 macOS、Linux、Windows 与 WSL。"
         echo ""
-        sed '1,4d' "${source_file}"
-    } > "${target_dir}/CLAUDE.md"
-
-    {
-        echo "# Neovim Config — Agent Instructions"
+        echo "项目布局真源是 [\`.agent/\`](.agent/)：规则 \`.agent/rules/\`，记忆 \`.agent/memory/\`，技能 \`.agent/skills/\`。会话开始读本文件、\`.agent/rules/\`、\`.agent/memory/project.md\`、\`.agent/memory/decisions.md\`。\`progress.md\` / \`failures.md\` / \`discoveries.md\` 按需读。根 [\`PROJECT_MEMORY.md\`](PROJECT_MEMORY.md) 只指向决策记忆。"
         echo ""
-        echo "> Auto-synced from PROJECT_MEMORY.md by install.sh at ${synced_at}. Edit PROJECT_MEMORY.md instead."
+        echo "## 入口"
         echo ""
-        sed '1,4d' "${source_file}"
+        echo '```bash'
+        echo "./install.sh"
+        echo "bash scripts/headless_validate.sh"
+        echo '```'
+        echo ""
+        echo "- 选项真源：\`lua/basic.lua\`"
+        echo "- 依赖清单：\`scripts/deps/manifest.sh\`"
+        echo "- 排障：[\`TROUBLE_SHOOT.md\`](TROUBLE_SHOOT.md)"
+        echo "- 专题规则：\`.cursor/rules/headless-testing.mdc\`、\`.cursor/rules/cross-os-wsl-compat.mdc\`"
+        echo ""
+        echo "## Agent 行为"
+        echo ""
+        echo "1. 与用户交互使用中文。向用户演示 Vim 操作时先换成本配置键位。"
+        echo "2. 决策只写 \`.agent/memory/decisions.md\`。"
+        echo "3. 改完决策后不必再把全文同步进本文件。"
     } > "${target_dir}/AGENTS.md"
+
+    printf '%s\n' '@AGENTS.md' > "${target_dir}/CLAUDE.md"
+
+    {
+        echo "# Project Memory"
+        echo ""
+        echo "本仓决策记忆已迁到 [\`.agent/memory/decisions.md\`](.agent/memory/decisions.md)。"
+        echo ""
+        echo "会话开始读 \`.agent/memory/decisions.md\` 与 \`.agent/memory/project.md\`。\`/summary-memory\` 只写 \`decisions.md\`。"
+        echo ""
+        echo "没有 \`.agent/\` 的仓库仍把决策写在根目录 \`PROJECT_MEMORY.md\`。"
+    } > "${target_dir}/PROJECT_MEMORY.md"
 
     ensure_directory "${target_dir}/.cursor/rules"
     {
         echo "---"
-        echo "description: Project memory synced from PROJECT_MEMORY.md"
+        echo "description: Project memory pointer to .agent/memory/decisions.md"
         echo "alwaysApply: true"
         echo "---"
         echo ""
         echo "# Project Memory"
         echo ""
-        echo "> Auto-synced from PROJECT_MEMORY.md by install.sh at ${synced_at}. Full file: PROJECT_MEMORY.md"
+        echo "决策记忆在 [\`.agent/memory/decisions.md\`](../../.agent/memory/decisions.md)。根 [\`PROJECT_MEMORY.md\`](../../PROJECT_MEMORY.md) 只作指针。"
         echo ""
-        sed '1,4d' "${source_file}"
+        echo "会话开始读 \`AGENTS.md\`、\`.agent/rules/\`、\`.agent/memory/project.md\` 与 \`.agent/memory/decisions.md\`。"
     } > "${target_dir}/.cursor/rules/project-memory.mdc"
 
     return 0
 }
 
-# 同步 PROJECT_MEMORY.md 到 Cursor / Claude / Codex / DeepSeek-tui 可识别的项目级配置
+# 刷新 Cursor / Claude 可识别的项目级短入口
 sync_project_memory() {
-    log_info "Syncing PROJECT_MEMORY.md to agent configs..."
+    log_info "Syncing project agent entry files..."
 
     ensure_project_memory_file "${SCRIPT_DIR}" || true
     ensure_project_memory_file "${NVIM_CONFIG_DIR}" || true
 
-    local source_file="${NVIM_CONFIG_DIR}/PROJECT_MEMORY.md"
-    if [[ ! -f "${source_file}" ]]; then
-        source_file="${SCRIPT_DIR}/PROJECT_MEMORY.md"
-    fi
-
-    if [[ ! -f "${source_file}" ]]; then
-        log_warning "PROJECT_MEMORY.md not found, skipping agent memory sync"
-        return 0
-    fi
-
     local sync_errors=0
-    if ! sync_project_memory_to_dir "${NVIM_CONFIG_DIR}" "${source_file}"; then
+    if ! sync_project_memory_to_dir "${NVIM_CONFIG_DIR}"; then
         sync_errors=$((sync_errors + 1))
     fi
     if [[ "${SCRIPT_DIR}" != "${NVIM_CONFIG_DIR}" ]]; then
-        if ! sync_project_memory_to_dir "${SCRIPT_DIR}" "${source_file}"; then
+        if ! sync_project_memory_to_dir "${SCRIPT_DIR}"; then
             sync_errors=$((sync_errors + 1))
         fi
     fi
 
     if [[ ${sync_errors} -gt 0 ]]; then
-        log_warning "Project memory sync completed with ${sync_errors} error(s)"
+        log_warning "Project agent entry sync completed with ${sync_errors} error(s)"
         return 0
     fi
 
-    log_success "Project memory synced to CLAUDE.md, AGENTS.md, .cursor/rules/project-memory.mdc"
+    log_success "Project agent entry synced to CLAUDE.md, AGENTS.md, .cursor/rules/project-memory.mdc"
     return 0
 }
 
@@ -659,7 +674,7 @@ print_summary() {
     log_info "  git pull"
     log_info "  ./install.sh"
     log_info ""
-    log_info "Project memory: edit PROJECT_MEMORY.md, then re-run install.sh to sync agent configs."
+    log_info "Project memory: edit .agent/memory/decisions.md. install.sh only refreshes the short agent entry files."
     log_info ""
 
     if [[ ${#INSTALL_FAILED_ITEMS[@]} -gt 0 ]]; then

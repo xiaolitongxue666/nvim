@@ -7,8 +7,9 @@
 | 路径 | 用途 | 处置 |
 |------|------|------|
 | `README.md` | 总览、安装、插件状态、冲突、维护建议 | 保留 |
-| `PROJECT_MEMORY.md` | 项目记忆（install.sh 同步到 Agent 配置） | 保留 |
-| `CLAUDE.md` / `AGENTS.md` | install.sh 从 PROJECT_MEMORY 生成的 Agent 入口 | 保留（自动生成） |
+| `.agent/memory/decisions.md` | 项目决策记忆 | 保留 |
+| `PROJECT_MEMORY.md` | 指向 `decisions.md` 的短指针 | 保留 |
+| `CLAUDE.md` / `AGENTS.md` | 短入口；`install.sh` 刷新指针，不再灌入决策全文 | 保留 |
 | `TROUBLE_SHOOT.md` | Windows / Mason / install.sh 排错 | 保留 |
 | `docs/LSP_VIEW_AND_MANAGE.md` | LSP / Mason 操作 | 保留 |
 | `docs/PRACTICAL_VIM.md` | Practical Vim 技巧 1–121 与本配置键位对照 | 保留 |

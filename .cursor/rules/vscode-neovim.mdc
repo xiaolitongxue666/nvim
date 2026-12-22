@@ -42,4 +42,4 @@ VSCODE_NEOVIM_EDITOR=code ./install.sh    # VS Code
 ## 相关文档
 
 - [vscode_neovim/README.md](vscode_neovim/README.md)
-- [PROJECT_MEMORY.md](PROJECT_MEMORY.md)（2026-05-21）
+- [`.agent/memory/decisions.md`](../../.agent/memory/decisions.md)

@@ -53,7 +53,7 @@ Windows 可用根目录及各子目录下的 `install.cmd`（调用 Git Bash 执
 | [docs/PRACTICAL_VIM.md](docs/PRACTICAL_VIM.md) | Practical Vim 技巧 1–121 与本配置键位对照 |
 | [TROUBLE_SHOOT.md](TROUBLE_SHOOT.md) | Windows 路径、install.sh、Mason |
 | [docs/INVENTORY.md](docs/INVENTORY.md) | 文件/脚本/插件清单（当前基线） |
-| [PROJECT_MEMORY.md](PROJECT_MEMORY.md) | 项目记忆（install.sh 同步到各 Agent 配置） |
+| [`.agent/memory/decisions.md`](.agent/memory/decisions.md) | 项目决策记忆；根 `PROJECT_MEMORY.md` 只作指针 |
 | [docs/plugin_github_audit.txt](docs/plugin_github_audit.txt) | 当前启用插件的 GitHub 核查原始数据 |
 | [ideavimrc/README.md](ideavimrc/README.md) | 可选：IntelliJ IdeaVim |
 | [vscode_neovim/README.md](vscode_neovim/README.md) | 可选：Cursor/VS Code + vscode-neovim（`install.sh` 写入本机路径） |
@@ -83,6 +83,7 @@ Windows 可用根目录及各子目录下的 `install.cmd`（调用 Git Bash 执
 ├── docs/
 ├── TROUBLE_SHOOT.md
 ├── PROJECT_MEMORY.md
+├── .agent/
 └── lazy-lock.json
 ```
 

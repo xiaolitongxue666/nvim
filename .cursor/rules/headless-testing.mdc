@@ -73,4 +73,4 @@ grep -iE '^- ERROR|^- WARNING|❌|⚠' docs/nvim_checkhealth_final.log || echo "
 
 - 插件升级或 `lazy-lock.json` 变更后，跑 `./scripts/headless_validate.sh` 或完整 `./install.sh`。
 - 证据文件：`docs/nvim_checkhealth_final.log`。
-- 记忆：改 `PROJECT_MEMORY.md` 后 `./install.sh` 同步 agent 配置。
+- 记忆：改 `.agent/memory/decisions.md`。`./install.sh` 只刷新短入口，不再把决策全文同步进 `AGENTS.md`。

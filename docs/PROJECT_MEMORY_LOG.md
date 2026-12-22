@@ -1,6 +1,6 @@
 # Project Memory Log
 
-按日期追加的变更与问题记录。权威摘要见根目录 [PROJECT_MEMORY.md](../PROJECT_MEMORY.md)。
+按日期追加的变更与问题记录。权威摘要见 [`.agent/memory/decisions.md`](../.agent/memory/decisions.md)。
 
 ## 2026-09-29
 
