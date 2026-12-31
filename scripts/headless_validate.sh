@@ -7,6 +7,11 @@ NVIM_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 COMMON_LIB="${SCRIPT_DIR}/common.sh"
 # shellcheck disable=SC1090
 source "${COMMON_LIB}"
+# shellcheck source=deps/runtime_context.sh
+source "${SCRIPT_DIR}/deps/runtime_context.sh"
+# shellcheck source=deps/install_node.sh
+source "${SCRIPT_DIR}/deps/install_node.sh"
+trap 'install_timing_end failed' EXIT
 
 CHECKHEALTH_LOG="docs/nvim_checkhealth_final.log"
 # 核心模块验收（跳过 snacks：VeryLazy + 无头 dumb 终端易挂起/误报）
@@ -15,6 +20,8 @@ CHECKHEALTH_TIMEOUT="${NVIM_CHECKHEALTH_TIMEOUT:-90}"
 # 无头 dumb 终端没有图形协议。Neovim 0.13 的 vim.health 会把这件事写成 ERROR。
 HEADLESS_ERROR_IGNORE='No healthcheck found for "luasnip"|HTTP request failed|Graphics protocol: not supported by this terminal'
 
+install_timing_begin headless.environment
+detect_runtime_context
 ensure_windows_user_env
 setup_headless_proxy
 cleanup_legacy_packer
@@ -26,7 +33,10 @@ if is_windows_platform; then
     cleanup_stray_appdata_in_dir "${NVIM_ROOT}"
 fi
 
-fnm_env_safe
+if ! command -v fnm >/dev/null 2>&1 && [[ -x "${HOME}/.local/share/fnm/fnm" ]]; then
+    export PATH="${HOME}/.local/share/fnm:${PATH}"
+fi
+activate_node_default
 
 # install.sh 会 export；单独跑本脚本时自动探测 venv Scripts/bin
 if [[ -z "${NVIM_VENV_BIN_DIR:-}" ]]; then
@@ -80,6 +90,7 @@ luasnip_jsregexp_ready() {
 
 start_script "Headless Validation"
 
+install_timing_begin headless.runtime
 # 前置检测：runtime 缺失（apt 安装中断等）时 checkhealth 必然超时/满屏 E5113，
 # 此处 fail fast 并给出修复指引，避免浪费时间与误导性报错
 if ! verify_nvim_runtime; then
@@ -88,26 +99,35 @@ if ! verify_nvim_runtime; then
 fi
 
 if [[ "${NVIM_SKIP_LAZY_UPDATE:-1}" != "1" ]]; then
+    install_timing_begin headless.sync
     log_info "=== Lazy update (+ Mason wait) ==="
     run_nvim_under_timeout 180 \
-      -c "Lazy! update" \
-      -c "sleep 90" \
+      -c "luafile scripts/deps/headless_sync.lua" \
       -c "qa!"
+    install_timing_end ok
 else
+    install_timing_begin headless.sync
+    install_timing_end skipped
     log_info "Skipping Lazy update (set NVIM_SKIP_LAZY_UPDATE=0 for full sync)"
 fi
 
 if [[ "${NVIM_SKIP_LAZY_UPDATE:-1}" != "1" ]] && command -v make >/dev/null 2>&1; then
+    install_timing_begin headless.luasnip
     log_info "=== Lazy build LuaSnip (jsregexp) ==="
     if luasnip_jsregexp_ready; then
+        install_timing_end skipped
         log_info "jsregexp already installed; skip rebuild"
     else
         run_nvim \
           -c "Lazy! build LuaSnip" \
-          -c "qa!" || log_warning "LuaSnip build skipped or failed (optional jsregexp)"
+          -c "qa!" || {
+            install_timing_end failed
+            log_warning "LuaSnip build skipped or failed (optional jsregexp)"
+        }
     fi
 fi
 
+install_timing_begin headless.checkhealth
 log_info "=== checkhealth (modules: ${CHECKHEALTH_MODULES}; timeout ${CHECKHEALTH_TIMEOUT}s) ==="
 if ! run_with_timeout "${CHECKHEALTH_TIMEOUT}" bash <<EOF
 $(declare -f run_nvim)
@@ -168,6 +188,7 @@ if [[ ${WHITELIST_LINES} -gt 0 ]]; then
     log_info "Known optional/headless WARNINGs present (${WHITELIST_LINES} line(s)); see TROUBLE_SHOOT.md"
 fi
 
+install_timing_end ok
 log_success "Pragmatic validation passed (no ERROR; no fixable WARNING)"
 log_info "Log: ${CHECKHEALTH_LOG}"
 is_windows_platform && cleanup_stray_appdata_in_dir "${NVIM_ROOT}"

@@ -1,6 +1,7 @@
 ---
 description: Project architecture rules from .agent/rules/architecture.md
-alwaysApply: true
+globs: "*.lua,*.sh,*.cmd,lua/**,scripts/**,vscode_neovim/**,ideavimrc/**,lazy-lock.json,.agent/**"
+alwaysApply: false
 ---
 
 <!-- generated-from: .agent/rules/architecture.md -->

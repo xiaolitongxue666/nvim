@@ -1,3 +1,4 @@
+<!-- paths: *.lua,*.sh,*.cmd,lua/**,scripts/**,vscode_neovim/**,ideavimrc/**,lazy-lock.json,.github/workflows/** -->
 # 测试规范
 
 - 标准验收：`./install.sh`，或单独跑 `bash scripts/headless_validate.sh`。

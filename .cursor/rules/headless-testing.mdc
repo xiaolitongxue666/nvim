@@ -1,6 +1,7 @@
 ---
 description: Neovim headless 无头模式维护与验收流程（install / Lazy / checkhealth）
-alwaysApply: true
+globs: install.sh,install.cmd,init.lua,lua/**,scripts/headless_validate.sh,scripts/deps/**,scripts/tests/**,lazy-lock.json
+alwaysApply: false
 ---
 
 # Headless 无头测试与维护流程
@@ -57,7 +58,7 @@ grep -iE '^- ERROR|^- WARNING|❌|⚠' docs/nvim_checkhealth_final.log || echo "
 |------|----------------|------|
 | 加载完整配置 | `-u init.lua` | 必须，否则 lazy/插件/路径检测不生效 |
 | 退出 | `-c "qa!"` | 强制退出，避免挂起 |
-| Lazy 更新 | `-c "Lazy! update"` + `-c "sleep 90"` | Mason 未完成前勿 `qa!` |
+| Lazy 更新 | `env NVIM_SKIP_LAZY_UPDATE=0 bash scripts/headless_validate.sh` | 等待就绪，超时按失败处理 |
 | Lazy 同步/钉版本 | `-c "Lazy! sync"` / `-c "Lazy! sync nvim-treesitter"` | 改 `branch`/`commit` 后必须 sync |
 | 健康检查落盘 | `-c "checkhealth" -c "w! path.log"` | 比 `redir` 更可靠 |
 | 等待插件就绪 | `-c "lua vim.wait(ms, fn)"` | lazy=false 插件也需等待 lazy 引导 |

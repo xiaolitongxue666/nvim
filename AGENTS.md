@@ -2,7 +2,7 @@
 
 基于 Lua 的 Neovim 配置。独立 Git 仓库，支持 macOS、Linux、Windows 与 WSL。
 
-项目布局真源是 [`.agent/`](.agent/)：规则 `.agent/rules/`，记忆 `.agent/memory/`，技能 `.agent/skills/`。会话开始读本文件、`.agent/rules/`、`.agent/memory/project.md`、`.agent/memory/decisions.md`。`progress.md` / `failures.md` / `discoveries.md` 按需读。根 [`PROJECT_MEMORY.md`](PROJECT_MEMORY.md) 只指向决策记忆。
+项目真源是 [`.agent/`](.agent/)。开始读 `.agent/memory/project.md`、`.agent/memory/decisions.md` 和 `.agent/rules/security.md`。按本仓目标路径选读 `.agent/rules/` 中匹配 `paths` 的规则，无范围的规则常驻。改配置、插件或脚本前同时读编码与测试要求，已加载的正文不重复读。其余记忆按需读。
 
 ## 入口
 

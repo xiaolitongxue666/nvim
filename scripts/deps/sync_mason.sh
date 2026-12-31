@@ -74,8 +74,7 @@ sync_mason_packages() {
     export NVIM_MASON_PKG_LIST="${mason_packages[*]}"
     export NVIM_MASON_WAIT_MS="${mason_wait_ms}"
 
-    fnm_env_safe
-
+    # 复用安装步骤已激活并校验的 fnm default，不重建 multishell。
     local mason_rc=0
     if _sync_mason_run_nvim "${config_root}" -c "luafile scripts/deps/mason_sync.lua"; then
         :

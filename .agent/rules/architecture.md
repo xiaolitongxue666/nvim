@@ -1,3 +1,4 @@
+<!-- paths: *.lua,*.sh,*.cmd,lua/**,scripts/**,vscode_neovim/**,ideavimrc/**,lazy-lock.json,.agent/** -->
 # 架构规则
 
 - 三入口：根 `install.sh` / `install.cmd` 装终端 nvim；`vscode_neovim/install.sh` 装 Cursor / VS Code；`ideavimrc/install.sh` 装 IdeaVim。

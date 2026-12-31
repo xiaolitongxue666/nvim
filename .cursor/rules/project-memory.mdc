@@ -1,10 +1,11 @@
 ---
 description: Project memory pointer to .agent/memory/decisions.md
-alwaysApply: true
+globs: .agent/memory/**,PROJECT_MEMORY.md
+alwaysApply: false
 ---
 
 # Project Memory
 
 决策记忆在 [`.agent/memory/decisions.md`](../../.agent/memory/decisions.md)。根 [`PROJECT_MEMORY.md`](../../PROJECT_MEMORY.md) 只作指针。
 
-会话开始读 `AGENTS.md`、`.agent/rules/`、`.agent/memory/project.md` 与 `.agent/memory/decisions.md`。
+规则加载范围见 `AGENTS.md`。

@@ -31,6 +31,22 @@ end_script() {
     printf '\033[0;34m========== Done ==========\033[0m\n\n'
 }
 
+# 只接受入口给出的固定阶段名。用 Bash 内置秒计数，不包装命令或改变 errexit。
+_timing_stage=""
+install_timing_end() {
+    [[ -n "${_timing_stage}" ]] || return 0
+    printf '[TIMING] stage=%s seconds=%d result=%s\n' \
+        "${_timing_stage}" "$((SECONDS - _timing_started))" "$1" >&2
+    _timing_stage=""
+}
+
+install_timing_begin() {
+    [[ "${INSTALL_TIMING:-0}" == 1 ]] || return 0
+    install_timing_end ok
+    _timing_stage="$1"
+    _timing_started="${SECONDS}"
+}
+
 # 确保目录存在，不存在则创建（mkdir -p）
 ensure_directory() {
     local dir="$1"
@@ -199,10 +215,36 @@ cleanup_stray_appdata_in_dir() {
     log_info "Removed stray %APPDATA% directory from ${dir}"
 }
 
+# WSLg 的 runtime-dir 可放本机 fnm multishell；只拦截宿主机盘符和 Windows 路径。
+_windows_interop_path() {
+    local path="${1//\\//}"
+    case "${path}/" in
+        /mnt/[a-zA-Z]/*|/mnt/host/[a-zA-Z]/*|[a-zA-Z]:/*|//*|*/[Aa]pp[Dd]ata/[Rr]oaming/npm/*|*.[Ee][Xx][Ee]/|*.[Cc][Mm][Dd]/)
+            return 0 ;;
+    esac
+    return 1
+}
+
+nvim_local_path() {
+    local path="${1:-}" resolved=""
+    [[ -n "${path}" ]] || return 1
+    [[ "${IS_WSL:-0}" == 1 ]] || return 0
+    if _windows_interop_path "${path}"; then return 1; fi
+    # WSL 的 readlink -f 可识别 PATH 中指向宿主机的符号链接。
+    resolved="$(readlink -f "${path}" 2>/dev/null || true)"
+    [[ -z "${resolved}" ]] || ! _windows_interop_path "${resolved}"
+}
+
+nvim_local_command() {
+    local path
+    path="$(command -v "$1" 2>/dev/null)" || return 1
+    nvim_local_path "${path}"
+}
+
 # Windows：在 APPDATA/HOME 下 eval fnm，避免在仓库根创建 %APPDATA%/fnm
 fnm_env_safe() {
-    command -v fnm >/dev/null 2>&1 || return 0
-    local saved_wd="${PWD}"
+    nvim_local_command fnm && nvim_local_path "${FNM_DIR:-${HOME}}" || return 1
+    local saved_wd="${PWD}" fnm_env="" status=0
     if is_windows_platform; then
         [[ -z "${APPDATA:-}" || "${APPDATA}" == *%* ]] && ensure_windows_appdata_export
         local safe_dir=""
@@ -217,8 +259,10 @@ fnm_env_safe() {
             cd "${safe_dir}" || true
         fi
     fi
-    eval "$(fnm env --use-on-cd)" || true
-    cd "${saved_wd}" 2>/dev/null || true
+    # 不启用自动切换，避免 cd 时项目版本覆盖 Phase1 的 default。
+    fnm_env="$(fnm env --shell bash)" && [[ -n "${fnm_env}" ]] && eval "${fnm_env}" || status=1
+    cd "${saved_wd}" || return 1
+    return "${status}"
 }
 
 # 轻量探测 Neovim runtime 是否完整可用（不加载用户配置，无网络操作）。

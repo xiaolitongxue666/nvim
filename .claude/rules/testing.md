@@ -1,3 +1,16 @@
+---
+paths:
+  - "*.lua"
+  - "*.sh"
+  - "*.cmd"
+  - "lua/**"
+  - "scripts/**"
+  - "vscode_neovim/**"
+  - "ideavimrc/**"
+  - "lazy-lock.json"
+  - ".github/workflows/**"
+---
+
 <!-- generated-from: .agent/rules/testing.md -->
 
 # 测试规范

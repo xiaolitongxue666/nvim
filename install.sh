@@ -76,7 +76,6 @@ fi
 # 全局变量
 NVIM_CONFIG_DIR=""
 VENV_PATH=""
-VENV_ACTIVATE=""    # venv activate 脚本路径（Windows 为 Scripts/activate，macOS/Linux 为 bin/activate）
 VENV_PYTHON=""      # venv 内 python 可执行路径（供 init.lua 与校验用）
 NODE_PATH=""
 NODE_HOST_PATH=""   # neovim host 脚本路径（g:node_host_prog 应指向此，而非 node 可执行文件）
@@ -89,6 +88,8 @@ record_failed() { INSTALL_FAILED_ITEMS+=("$1"); }
 readonly TOTAL_MAIN_STEPS=18
 progress_step() {
     local current="$1" total="$2" msg="$3"
+    install_timing_end ok
+    if [[ -n "${4:-}" ]]; then install_timing_begin "$4"; fi
     log_info "[ $current/$total ] $msg"
 }
 progress_sub() {
@@ -110,7 +111,10 @@ trap 'log_error "Error detected at line ${LINENO}, exiting script"; exit 1' ERR
 cleanup() {
     local exit_code=$?
     if [[ ${exit_code} -ne 0 ]]; then
+        install_timing_end failed
         log_info "Script exited with error code: ${exit_code}"
+    else
+        install_timing_end ok
     fi
     trap - EXIT ERR
 }
@@ -557,7 +561,7 @@ sync_project_memory_to_dir() {
         echo ""
         echo "基于 Lua 的 Neovim 配置。独立 Git 仓库，支持 macOS、Linux、Windows 与 WSL。"
         echo ""
-        echo "项目布局真源是 [\`.agent/\`](.agent/)：规则 \`.agent/rules/\`，记忆 \`.agent/memory/\`，技能 \`.agent/skills/\`。会话开始读本文件、\`.agent/rules/\`、\`.agent/memory/project.md\`、\`.agent/memory/decisions.md\`。\`progress.md\` / \`failures.md\` / \`discoveries.md\` 按需读。根 [\`PROJECT_MEMORY.md\`](PROJECT_MEMORY.md) 只指向决策记忆。"
+        echo '项目真源是 [`.agent/`](.agent/)。开始读 `.agent/memory/project.md`、`.agent/memory/decisions.md` 和 `.agent/rules/security.md`。按本仓目标路径选读 `.agent/rules/` 中匹配 `paths` 的规则，无范围的规则常驻。改配置、插件或脚本前同时读编码与测试要求，已加载的正文不重复读。其余记忆按需读。'
         echo ""
         echo "## 入口"
         echo ""
@@ -594,14 +598,15 @@ sync_project_memory_to_dir() {
     {
         echo "---"
         echo "description: Project memory pointer to .agent/memory/decisions.md"
-        echo "alwaysApply: true"
+        echo "globs: .agent/memory/**,PROJECT_MEMORY.md"
+        echo "alwaysApply: false"
         echo "---"
         echo ""
         echo "# Project Memory"
         echo ""
         echo "决策记忆在 [\`.agent/memory/decisions.md\`](../../.agent/memory/decisions.md)。根 [\`PROJECT_MEMORY.md\`](../../PROJECT_MEMORY.md) 只作指针。"
         echo ""
-        echo "会话开始读 \`AGENTS.md\`、\`.agent/rules/\`、\`.agent/memory/project.md\` 与 \`.agent/memory/decisions.md\`。"
+        echo '规则加载范围见 `AGENTS.md`。'
     } > "${target_dir}/.cursor/rules/project-memory.mdc"
 
     return 0
@@ -655,10 +660,10 @@ print_summary() {
     if command -v nvim >/dev/null 2>&1; then
         log_info "Neovim: $(nvim --version 2>&1 | head -n 1)"
     fi
-    if command -v uv >/dev/null 2>&1; then
+    if nvim_local_command uv; then
         log_info "uv: $(uv --version 2>&1 | head -n 1)"
     fi
-    if command -v fnm >/dev/null 2>&1; then
+    if nvim_local_command fnm; then
         log_info "fnm: $(fnm --version 2>&1 | head -n 1)"
     fi
     log_info "Mason sync: ${NVIM_MASON_SYNC_STATUS:-skipped}"
@@ -717,20 +722,21 @@ main() {
     setup_windows_config_redirect
     setup_gitbash_xdg_config_home
 
-    progress_step 4 "${TOTAL_MAIN_STEPS}" "Ensuring prerequisites (git, uv, fnm)..."
+    progress_step 4 "${TOTAL_MAIN_STEPS}" "Ensuring prerequisites (git, uv, fnm)..." deps.prerequisites
     ensure_prerequisites
 
-    progress_step 5 "${TOTAL_MAIN_STEPS}" "Installing search tools (fd, ripgrep) and Neovim (>= 0.11)..."
+    progress_step 5 "${TOTAL_MAIN_STEPS}" "Installing search tools (fd, ripgrep) and Neovim (>= 0.11)..." deps.search
     install_search_tools
+    install_timing_begin deps.neovim
     install_neovim_binary
 
-    progress_step 6 "${TOTAL_MAIN_STEPS}" "Checking Rust (rustup) and C compiler..."
+    progress_step 6 "${TOTAL_MAIN_STEPS}" "Checking Rust (rustup) and C compiler..." deps.compilers
     ensure_rust_and_c_compiler
 
-    progress_step 7 "${TOTAL_MAIN_STEPS}" "Checking system utilities (git, curl, tar)..."
+    progress_step 7 "${TOTAL_MAIN_STEPS}" "Checking system utilities (git, curl, tar)..." deps.system
     install_system_utils
 
-    progress_step 8 "${TOTAL_MAIN_STEPS}" "Checking clipboard tool..."
+    progress_step 8 "${TOTAL_MAIN_STEPS}" "Checking clipboard tool..." deps.clipboard
     install_clipboard_tool
 
     progress_step 9 "${TOTAL_MAIN_STEPS}" "Backing up existing config..."
@@ -739,10 +745,10 @@ main() {
     progress_step 10 "${TOTAL_MAIN_STEPS}" "Deploying config files..."
     deploy_config
 
-    progress_step 11 "${TOTAL_MAIN_STEPS}" "Setting up Python environment (uv)..."
+    progress_step 11 "${TOTAL_MAIN_STEPS}" "Setting up Python environment (uv)..." deps.python
     setup_python_environment
 
-    progress_step 12 "${TOTAL_MAIN_STEPS}" "Setting up Node.js environment (fnm)..."
+    progress_step 12 "${TOTAL_MAIN_STEPS}" "Setting up Node.js environment (fnm)..." deps.node
     setup_nodejs_environment
 
     progress_step 13 "${TOTAL_MAIN_STEPS}" "Configuring Neovim paths..."
@@ -761,8 +767,9 @@ main() {
         export NVIM_VENV_BIN_DIR="$(dirname "${VENV_PYTHON}")"
     fi
 
-    progress_step 17 "${TOTAL_MAIN_STEPS}" "Syncing Mason packages..."
+    progress_step 17 "${TOTAL_MAIN_STEPS}" "Syncing Mason packages..." deps.mason
     sync_mason_packages
+    install_timing_end "${NVIM_MASON_SYNC_STATUS}"
 
     progress_step 18 "${TOTAL_MAIN_STEPS}" "Syncing project memory to agent configs..."
     sync_project_memory || log_warning "Project memory sync failed, continuing"
@@ -778,9 +785,12 @@ main() {
         if [[ -n "${VENV_PYTHON:-}" ]]; then
             export NVIM_VENV_BIN_DIR="$(dirname "${VENV_PYTHON}")"
         fi
+        install_timing_begin install.headless
         if bash "${SCRIPT_DIR}/scripts/headless_validate.sh"; then
+            install_timing_end ok
             log_success "Headless validation passed"
         else
+            install_timing_end failed
             log_warning "Headless validation reported issues (see docs/nvim_checkhealth_final.log)"
         fi
         is_windows_platform && cleanup_stray_appdata_in_dir "${SCRIPT_DIR}"

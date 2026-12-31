@@ -138,7 +138,7 @@ _install_fnm_curl() {
 }
 
 install_uv_if_missing() {
-    if command -v uv >/dev/null 2>&1; then
+    if nvim_local_command uv; then
         return 0
     fi
     log_info "Installing uv..."
@@ -176,7 +176,7 @@ _upgrade_uv_macos() {
 }
 
 upgrade_uv_if_present() {
-    command -v uv >/dev/null 2>&1 || return 0
+    nvim_local_command uv || return 0
     case "${PLATFORM}" in
         macos)
             _upgrade_uv_macos
@@ -199,7 +199,7 @@ upgrade_uv_if_present() {
 
 install_fnm_if_missing() {
     _ensure_path_fnm
-    if command -v fnm >/dev/null 2>&1; then
+    if nvim_local_command fnm; then
         return 0
     fi
     log_info "Installing fnm..."
@@ -238,7 +238,7 @@ _upgrade_fnm_macos() {
 
 upgrade_fnm_if_present() {
     _ensure_path_fnm
-    command -v fnm >/dev/null 2>&1 || return 0
+    nvim_local_command fnm || return 0
     case "${PLATFORM}" in
         macos)
             _upgrade_fnm_macos
@@ -300,6 +300,9 @@ upgrade_git_if_present() {
 ensure_prerequisites() {
     log_info "Ensuring prerequisites (git, uv, fnm)..."
 
+    if ! nvim_local_path "${HOME}" || ! nvim_local_path "${FNM_DIR:-${HOME}}"; then
+        error_exit "Refusing to use Windows HOME or FNM_DIR in WSL"
+    fi
     install_git_if_missing
     upgrade_git_if_present
     if [[ "${git_upgrade_failed:-0}" -eq 0 ]] && command -v git >/dev/null 2>&1; then
@@ -311,7 +314,7 @@ ensure_prerequisites() {
     install_uv_if_missing
     upgrade_uv_if_present
     prefer_windows_winget_uv
-    if command -v uv >/dev/null 2>&1; then
+    if nvim_local_command uv; then
         log_success "uv: $(uv --version 2>&1 | head -n 1)"
     else
         error_exit "uv is not available after install attempt. Re-login or add ~/.local/bin to PATH"
@@ -319,7 +322,7 @@ ensure_prerequisites() {
 
     install_fnm_if_missing
     upgrade_fnm_if_present
-    if command -v fnm >/dev/null 2>&1; then
+    if nvim_local_command fnm; then
         log_success "fnm: $(fnm --version 2>&1 | head -n 1)"
     else
         error_exit "fnm is not available after install attempt. Re-login or add fnm to PATH"

@@ -38,8 +38,8 @@
 | 阶段 | 可能触发创建的操作 |
 |------|---------------------|
 | 脚本启动后、step 7 前 | 上次运行残留；或 step 4 的 `fnm --version`、step 5 中与 Node 相关的代理/env 等子进程 |
-| Step 10 开头（Node.js 环境） | `eval "$(fnm env --use-on-cd)"`、`node --version`、`fnm list` 等，若 cwd 为项目根且 APPDATA 未正确传递 |
-| Step 10 中 npm 块 | `npm config set prefix/cache` 在项目根下执行；或 `npm list -g`、`npm install -g` 等，若 npm 在项目根下运行且内部使用未展开的 `%APPDATA%` |
+| Step 10 开头（Node.js 环境） | fnm 收到未展开的 APPDATA 或 FNM_DIR |
+| Step 10 中 npm 块 | npm 在项目根运行，并使用含字面量 `%APPDATA%` 的路径 |
 
 ---
 
@@ -70,29 +70,24 @@
 
 ### 4. Step 10 设置 Node.js 环境：进入 npm 块前
 
-- **先 cd 到安全目录再跑 fnm/node**  
-  - 在 `eval "$(fnm env ...)"`、`node --version`、`fnm list` 等之前，若为 Windows，则先取 `get_windows_appdata` 得到 APPDATA，转为 Unix 路径后若存在则 `cd` 到该目录；若不可用则 `cd` 到 `$HOME`。  
-  - 执行完 fnm/node 检测后，再 `cd` 回进入 step 10 前的目录。  
-- 作用：fnm、node 等若在某处创建字面量 `%APPDATA%`，会落在 APPDATA 或 HOME 下，而不是项目根。
+- Windows 先由 `_windows_prepare_fnm_dir` 展开 APPDATA 并设置当前进程的 FNM_DIR。无法展开时立即失败。
+- 安装和无头验收都通过 `activate_node_default` 执行 `fnm use default`。缺少默认版本或不是 24.x 且 ≥24.9 时，在当前环境重跑 script_tool 的 `deploy.sh`。
 
-### 5. Step 10 中：npm config set
+### 5. Step 10 中：检查 Node host
 
-- **不在项目根下直接执行** `npm config set prefix/cache`。  
-- 改为在 **cmd 内**先切到已展开的 APPDATA 再执行，例如：  
-  `cmd.exe //c "cd /d \"<APPDATA>\" && set APPDATA=<APPDATA> && npm config set prefix \"<APPDATA>/npm\" --location=user && npm config set cache \"<APPDATA>/npm-cache\" --location=user"`  
-- 作用：避免 `npm config set` 在项目根下触发创建 `%APPDATA%`。
+检查 `npm root -g` 下的 `neovim/bin/cli.js`。缺失时在当前环境补装 `neovim` 并重新定位，不写用户级 npm prefix 或 cache。安装失败会告警，Python host 仍由专用 venv 提供。
 
 ### 6. Step 10 中：所有 npm 调用（`_npm`）
 
 - Windows 且已取得 `appdata_for_npm` 时，**不直接执行** `npm "$@"`，而是通过 cmd 在**已展开的 APPDATA 目录下**执行 npm，例如：  
   `cmd.exe //c "cd /d \"<APPDATA>\" && set APPDATA=<APPDATA> && npm <参数>"`  
-- 参数按需转义后拼入 cmd 字符串，保证 `npm list -g`、`npm install -g`、`npm root -g` 等都在该 cmd 会话中、cwd 为 APPDATA 的情况下运行。
+- `npm root -g`、`npm install -g` 和 `npm update -g` 通过该包装器执行。
 - 作用：确保 npm 及其子进程的 cwd 不是项目根，从根源上避免在项目根下创建 `%APPDATA%`。
 
 ### 7. 每次可能产生该目录的 npm 调用后
 
 - 调用 `_npm_cleanup_stray()`：若为 Windows 且存在 `SCRIPT_DIR/%APPDATA%`，则静默删除（不重复打日志）。
-- 在 `_npm list -g neovim` / `_npm install -g neovim`、`_npm root -g`、`_npm install -g tree-sitter-cli` 等之后各执行一次。
+- 安装 host 后及完成 host、tree-sitter CLI 检查时清理残留。
 - 作用：若仍有遗漏，立即清理，避免残留到后续步骤。
 
 ### 8. Step 10 末尾
@@ -124,26 +119,22 @@
    npm config get prefix
    npm config get cache
    ```  
-   若输出中含 `%APPDATA%`，建议改为已展开的绝对路径，例如：  
-   ```bash
-   npm config set prefix "C:/Users/<用户名>/AppData/Roaming/npm" --location=user
-   npm config set cache "C:/Users/<用户名>/AppData/Roaming/npm-cache" --location=user
-   ```
+   若输出仍含 `%APPDATA%`，检查 APPDATA、当前 fnm default 和用户 `.npmrc` 的覆盖项，不要为了补装 host 把不同 Node 版本的全局目录改为同一个固定路径。
 
 3. **检查系统环境变量**  
    在「系统属性 → 环境变量」中查看用户或系统的 `APPDATA`，确认其值为已展开路径（如 `C:\Users\<用户名>\AppData\Roaming`），且没有错误地写成字面量 `%APPDATA%` 或嵌套引用。
 
 ---
 
-## 相关脚本位置索引（install.sh）
+## 相关脚本位置索引（install.sh、scripts/deps/install_node.sh）
 
 | 行号区间/关键字 | 作用 |
 |-----------------|------|
 | `get_windows_appdata` | 获取已展开的 APPDATA 路径 |
 | main 开头、start_script 之后 | 启动时清理并 export APPDATA |
 | `backup_existing_config` 开头 | 备份前清理项目根下 `%APPDATA%` |
-| `setup_nodejs_environment` 开头 | cd 到安全目录再执行 fnm/node，执行完 cd 回 |
-| `setup_nodejs_environment` 内「if command -v npm」块 | 删误建目录、npm config set  via cmd、定义 _npm / _npm_cleanup_stray |
+| `_windows_prepare_fnm_dir` / `activate_node_default` | 展开 APPDATA、检查 fnm 默认版本与本机命令 |
+| `setup_nodejs_environment` | 按当前 npm root 检测并补装 host，清理误建目录 |
 | `_npm()` | Windows 下通过 cmd 在 APPDATA 目录执行 npm |
 | `deploy_config` | 删除目标下 `%APPDATA%`，rsync/find 排除该名称 |
 
@@ -335,7 +326,7 @@ NVIM_CHECKHEALTH_TIMEOUT=180 ./scripts/headless_validate.sh   # 慢网络加大�
 
 | 现象 | 处理 |
 |------|------|
-| WSL 内 `node`/`tree-sitter` 指向 `/mnt/c/...` | 在 WSL 内单独安装 fnm/npm，勿混用 Windows PATH；重跑 `./install.sh` |
+| WSL 内 `node`/`tree-sitter` 指向 `/mnt/c/...` | 在该 WSL 发行版运行 script_tool 的 `deploy.sh`，核对本地命令及 npm prefix/root 后重跑 `./install.sh`。WSLg 的本机 fnm multishell 不属于 Windows 路径 |
 | `winget install/upgrade` 失败（无管理员） | 非致命；查看摘要 `Failed/skipped`；手动安装或忽略可选工具 |
 | Mason sync 超时 | 默认已跳过 install 预同步；首次 `nvim` 自动装。需 install 内预装：`env NVIM_SKIP_MASON=0 ./install.sh`。已配置语言服务用无头 `MasonToolsInstallSync`，不要 `MasonInstall` 后立刻 `qa!`。Git Bash 用 `env`；同时只跑一个无头 nvim；`get_package()` 用规范名；`ruff-lsp` 现为 `ruff` |
 | macOS 安装卡在编译 rustc / llvm | Intel macOS 常无 uv、rust、ruby、llvm 的 bottle。uv/fnm 只走官方安装器；Rust 只走 rustup。`brew_noconfirm` 已设 `HOMEBREW_NO_BOTTLE_SOURCE_FALLBACK=1`，无 bottle 时失败继续，不从源码编译 |

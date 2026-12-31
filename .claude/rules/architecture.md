@@ -1,3 +1,16 @@
+---
+paths:
+  - "*.lua"
+  - "*.sh"
+  - "*.cmd"
+  - "lua/**"
+  - "scripts/**"
+  - "vscode_neovim/**"
+  - "ideavimrc/**"
+  - "lazy-lock.json"
+  - ".agent/**"
+---
+
 <!-- generated-from: .agent/rules/architecture.md -->
 
 # 架构规则

@@ -2,7 +2,9 @@
 
 基于 Lua 的 Neovim 配置，使用 [lazy.nvim](https://github.com/folke/lazy.nvim) 管理插件。独立 Git 仓库，支持 macOS、Linux、Windows（Win10 与 Win11）、WSL。各环境的 `$HOME`、fnm、uv 互不共用；WSL 不使用 `/mnt/c` 上的 node 或 uv。Windows 安装走 Git Bash。
 
-**要求**：Neovim **0.11.0+**、Git、当前环境的 Node 24 且 `>=24.9`。这条 Node 由 script_tool 的 `deploy.sh` 写入 fnm default；本仓不改 default。Windows 只 `fnm use default`。`./install.sh` 安装 [uv](https://github.com/astral-sh/uv)、[fnm](https://github.com/Schniz/fnm)（macOS 走官方安装器，不走 Homebrew）、Neovim、rustup，以及 Python venv（仅 pynvim）和 npm 全局包（`neovim`、`tree-sitter-cli`，跟当前 fnm Node 的 prefix）。装完后再跑 agent-config 的 `scripts/install-tools.sh`。LSP、格式化与调试由 Neovim 内 Mason 安装。缺失的 `fd`、`ripgrep` 会补装。不再安装 Go、Ruby、Composer 或 Homebrew llvm。
+**要求**：Neovim **0.11.0+**、Git、当前环境的 Node 24 且 `>=24.9`。所有平台安装和无头验收都只执行 `fnm use default` 选择版本。工具最低要求是 `>=24.9`，但默认版必须是 24.x；不符合时在当前环境重跑 script_tool 的 `deploy.sh`。WSL 会先检查可执行路径，再检查 npm 全局 prefix 和 root；允许 WSLg 的本机 fnm multishell。
+
+`./install.sh` 安装 [uv](https://github.com/astral-sh/uv)、[fnm](https://github.com/Schniz/fnm)（macOS 走官方安装器，不走 Homebrew）、Neovim、rustup，以及 Python venv（仅 pynvim）和 npm 全局包（`neovim`、`tree-sitter-cli`，跟当前 fnm Node 的 prefix）。每次仍升级 Python 包，并用目标 venv 的解释器验证 `import pynvim`；升级或导入失败会停止安装。装完后再跑 agent-config 的 `scripts/install-tools.sh`。LSP、格式化与调试由 Neovim 内 Mason 安装。缺失的 `fd`、`ripgrep` 会补装。不再安装 Go、Ruby、Composer 或 Homebrew llvm。
 
 ## 安装与更新
 
@@ -19,10 +21,13 @@ chmod +x install.sh
 
 | 变量 | 默认 | 说明 |
 |------|------|------|
+| `INSTALL_TIMING` | `0` | `1` 时向 stderr 输出依赖与无头各阶段的 `stage`、`seconds`、`result`，不记录命令参数 |
 | `USE_PROXY` | `1` | 外网走 `127.0.0.1:7890`（WSL 用宿主机 IP）；`0` 关闭 |
 | `NVIM_SKIP_MASON` | `1` | `0` 时在 install 中 headless 预装 Mason（慢）；默认跳过，首次 `nvim` 自动安装 |
 | `NVIM_MASON_TIMEOUT` | `120` | Mason 同步超时（秒） |
 | `NVIM_SKIP_HEADLESS` | 未设 | `1` 跳过末尾无头验收 |
+| `NVIM_SKIP_LAZY_UPDATE` | `1` | `0` 时执行 `Lazy! update`，等待当前 Mason 任务完成，有界等待超时则验收失败 |
+| `NVIM_LAZY_WAIT_MS` | `90000` | 全量模式下 Lazy 返回后的等待上限（1–90000 毫秒），就绪即结束；同步进程整体超时 180 秒 |
 
 无头验收：`./scripts/headless_validate.sh`（`install.sh` 末尾默认调用；`NVIM_SKIP_HEADLESS=1` 可跳过）
 

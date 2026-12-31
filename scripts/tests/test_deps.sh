@@ -7,6 +7,12 @@ NVIM_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 COMMON_LIB="${NVIM_ROOT}/scripts/common.sh"
 DEPS_DIR="${NVIM_ROOT}/scripts/deps"
 
+test_home="$(mktemp -d)"
+trap 'rm -rf "${test_home}"' EXIT
+export HOME="${test_home}" XDG_DATA_HOME="${test_home}/data" XDG_STATE_HOME="${test_home}/state"
+export XDG_CONFIG_HOME="${test_home}/config" XDG_CACHE_HOME="${test_home}/cache"
+unset FNM_DIR FNM_MULTISHELL_PATH VIRTUAL_ENV
+
 # shellcheck source=../common.sh
 source "${COMMON_LIB}"
 # shellcheck source=../deps/manifest.sh
@@ -537,6 +543,15 @@ mkdir -p "${uv_fake}/chocolatey/bin" \
     "${uv_fake}/home/.config/nvim/venv/nvim-python/Scripts"
 printf 'kept\n' > "${uv_fake}/home/.config/nvim/venv/nvim-python/MARKER"
 printf 'true\n' > "${uv_fake}/home/.config/nvim/venv/nvim-python/Scripts/activate"
+venv_python="${uv_fake}/home/.config/nvim/venv/nvim-python/Scripts/python.exe"
+cat > "${venv_python}" <<'EOF'
+#!/bin/sh
+printf 'VENV %s\n' "$*" >> "${UV_CALL_LOG}"
+case "$*" in
+    *"import pynvim"*) exit "${IMPORT_STATUS:-0}" ;;
+esac
+EOF
+chmod +x "${venv_python}"
 UV_CALL_LOG="${uv_fake}/uv-calls"
 export UV_CALL_LOG
 : > "${UV_CALL_LOG}"
@@ -548,6 +563,9 @@ EOF
 cat > "${uv_fake}/Microsoft/WinGet/Packages/astral-sh.uv_fixture/uv" <<'EOF'
 #!/bin/sh
 printf 'PKG %s\n' "$*" >> "${UV_CALL_LOG}"
+case "$*" in
+    *pynvim*) exit "${UPGRADE_STATUS:-0}" ;;
+esac
 exit 0
 EOF
 cat > "${uv_fake}/Microsoft/WinGet/Links/uv" <<'EOF'
@@ -586,6 +604,31 @@ else
     log_error "FAIL: venv recreate check marker=$(cat "${uv_fake}/home/.config/nvim/venv/nvim-python/MARKER" 2>/dev/null || echo missing) calls=$(cat "${UV_CALL_LOG}")"
     failures=$((failures + 1))
 fi
+if grep -F -- "--python ${venv_python}" "${UV_CALL_LOG}" | grep -F 'pynvim' >/dev/null \
+    && grep -F 'VENV -I -c import pynvim' "${UV_CALL_LOG}" >/dev/null; then
+    log_success "PASS: upgrade and import target the venv interpreter"
+else
+    log_error "FAIL: missing targeted pynvim upgrade or import"
+    failures=$((failures + 1))
+fi
+for failure_case in upgrade import; do
+    python_status=0
+    python_out="$(
+        HOME="${uv_fake}/home"
+        LOCALAPPDATA="${uv_fake}"
+        PLATFORM=windows
+        PATH="${uv_fake}/chocolatey/bin:/usr/bin:/bin"
+        export UPGRADE_STATUS=0 IMPORT_STATUS=0
+        if [[ "${failure_case}" == upgrade ]]; then export UPGRADE_STATUS=1; else export IMPORT_STATUS=1; fi
+        setup_python_environment 2>&1
+    )" || python_status=$?
+    if [[ "${python_status}" -eq 0 || "${python_out}" == *"Python packages install/upgrade completed"* ]]; then
+        log_error "FAIL: pynvim ${failure_case} error was reported as success"
+        failures=$((failures + 1))
+    else
+        log_success "PASS: pynvim ${failure_case} error propagates"
+    fi
+done
 linux_uv_out="$(
     unset -f uv
     HOME="${uv_fake}/home"
@@ -675,20 +718,91 @@ if grep -F '22.22.3' "${DEPS_DIR}/install_node.sh" >/dev/null; then
 else
     log_success "PASS: install_node.sh does not hardcode 22.22.3"
 fi
-win_node="$(declare -f _ensure_node_windows)"
-if [[ "${win_node}" == *"fnm install"* || "${win_node}" == *"fnm alias"* || "${win_node}" == *'fnm default "'* ]]; then
-    log_error "FAIL: Windows node setup installs or changes the fnm alias"
+log_info "=== fnm default and WSL isolation ==="
+node_case() (
+    PLATFORM="$1"
+    IS_WSL=0
+    if [[ "${PLATFORM}" == wsl ]]; then PLATFORM=linux; IS_WSL=1; fi
+    local version="$2" rejected="${3:-}" foreign="${4:-/mnt/d/bin}"
+    HOME="${test_home}/node"
+    APPDATA="${HOME}"
+    SCRIPT_DIR="${HOME}"
+    PATH="/usr/bin:/bin"
+    mkdir -p "${HOME}/lib/node_modules/neovim/bin"
+    : > "${HOME}/lib/node_modules/neovim/bin/cli.js"
+    : > "${test_home}/calls"
+    command() {
+        if [[ "$1" == -v && "$2" == "${rejected}" ]]; then
+            printf '%s/%s\n' "${foreign}" "$2"
+        elif [[ "$1" == -v && "$2" == node && "${IS_WSL}" == 1 && -z "${rejected}" ]]; then
+            printf '/mnt/host/wslg/runtime-dir/fnm_multishells/1/bin/node\n'
+        else
+            builtin command "$@"
+        fi
+    }
+    fnm() {
+        printf 'fnm %s\n' "$*" >> "${test_home}/calls"
+        case "$1" in
+            env) echo ':' ;;
+            use) [[ "$2" == default && "${rejected}" != default ]] ;;
+            *) return 1 ;;
+        esac
+    }
+    node() { echo node >> "${test_home}/calls"; echo "${version}"; }
+    npm() {
+        printf 'npm %s\n' "$*" >> "${test_home}/calls"
+        case "$1" in
+            "${rejected}") printf '%s\n' "${foreign}" ;;
+            prefix) echo "${HOME}" ;;
+            root) echo "${HOME}/lib/node_modules" ;;
+        esac
+    }
+    cmd() {
+        printf 'cmd %s\n' "$*" >> "${test_home}/calls"
+        if [[ "${rejected}" == missing-host ]]; then
+            echo "${HOME}/other-prefix/node_modules"
+        else
+            echo "${HOME}/lib/node_modules"
+        fi
+    }
+    setup_nodejs_environment
+)
+if ! node_case windows v24.9.0 missing-host >/dev/null 2>&1 \
+    || grep -F 'npm config set' "${test_home}/calls" >/dev/null \
+    || ! grep -E 'npm .*install.*neovim' "${test_home}/calls" >/dev/null; then
+    log_error "FAIL: Windows must install the missing host without changing npm user configuration"
     failures=$((failures + 1))
-else
-    log_success "PASS: Windows node setup only uses the existing fnm default"
 fi
-non_win_node="$(declare -f _ensure_node_non_windows)"
-if [[ "${non_win_node}" == *"AppData"* || "${non_win_node}" == *"WinGet"* || "${non_win_node}" == *"/mnt/c"* || "${non_win_node}" == *"lts/"* ]]; then
-    log_error "FAIL: non-Windows node install references Windows paths"
-    failures=$((failures + 1))
-else
-    log_success "PASS: non-Windows node install has no Windows fnm paths"
-fi
+for os in windows macos linux wsl; do
+    node_status=0
+    node_case "${os}" v24.9.0 >/dev/null 2>&1 || node_status=$?
+    if [[ "${node_status}" != 0 || -e "${test_home}/node/.node-version" ]] \
+        || ! grep -Fx 'fnm use default' "${test_home}/calls" >/dev/null \
+        || grep -E '^fnm (install|alias|default)|--use-on-cd' "${test_home}/calls" >/dev/null; then
+        log_error "FAIL: ${os} did not consume only fnm default"
+        failures=$((failures + 1))
+    fi
+    for version in v24.8.9 v26.0.0; do
+        if node_case "${os}" "${version}" >/dev/null 2>&1; then
+            log_error "FAIL: ${os} accepted default ${version}"
+            failures=$((failures + 1))
+        fi
+    done
+done
+for rejected in default fnm node npm prefix root; do
+    foreign='/mnt/d/bin'
+    case "${rejected}" in
+        fnm) foreign=/mnt/c/bin ;;
+        npm) foreign=/mnt/host/c/ProgramData ;;
+        prefix) foreign='C:\Users\example\AppData\Roaming\npm' ;;
+        root) foreign=/mnt/host/e/npm/node_modules ;;
+    esac
+    if node_case wsl v24.11.1 "${rejected}" "${foreign}" >/dev/null 2>&1 \
+        || grep -E "^${rejected}( |$)|^npm (install|update)" "${test_home}/calls" >/dev/null; then
+        log_error "FAIL: WSL failed to stop before unsafe operation (${rejected})"
+        failures=$((failures + 1))
+    fi
+done
 if grep -E 'WinGet|/mnt/c' "${DEPS_DIR}/install_python.sh" >/dev/null; then
     log_error "FAIL: install_python.sh references WinGet paths"
     failures=$((failures + 1))

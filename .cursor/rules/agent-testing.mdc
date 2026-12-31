@@ -1,6 +1,7 @@
 ---
 description: Project testing rules from .agent/rules/testing.md
-alwaysApply: true
+globs: "*.lua,*.sh,*.cmd,lua/**,scripts/**,vscode_neovim/**,ideavimrc/**,lazy-lock.json,.github/workflows/**"
+alwaysApply: false
 ---
 
 <!-- generated-from: .agent/rules/testing.md -->

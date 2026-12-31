@@ -1,3 +1,4 @@
+<!-- paths: *.lua,*.sh,*.cmd,lua/**,scripts/**,vscode_neovim/**,ideavimrc/** -->
 # 编码规范
 
 - 路径处理保持可移植，仓库内路径尽量用 POSIX 风格。Windows 外出调用时再规范化分隔符。

@@ -1,3 +1,14 @@
+---
+paths:
+  - "*.lua"
+  - "*.sh"
+  - "*.cmd"
+  - "lua/**"
+  - "scripts/**"
+  - "vscode_neovim/**"
+  - "ideavimrc/**"
+---
+
 <!-- generated-from: .agent/rules/coding.md -->
 
 # 编码规范

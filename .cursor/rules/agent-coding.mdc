@@ -1,6 +1,7 @@
 ---
 description: Project coding rules from .agent/rules/coding.md
-alwaysApply: true
+globs: "*.lua,*.sh,*.cmd,lua/**,scripts/**,vscode_neovim/**,ideavimrc/**"
+alwaysApply: false
 ---
 
 <!-- generated-from: .agent/rules/coding.md -->
